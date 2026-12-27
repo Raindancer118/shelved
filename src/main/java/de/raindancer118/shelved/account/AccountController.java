@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /** The logged-in person's own account (DSGVO: change, delete, get a copy of the data). */
 @RestController
@@ -35,9 +36,13 @@ public class AccountController {
     }
 
     private final AccountService accounts;
+    private final LoginThrottle throttle;
+    private final Sessions sessions;
 
-    public AccountController(AccountService accounts) {
+    public AccountController(AccountService accounts, LoginThrottle throttle, Sessions sessions) {
         this.accounts = accounts;
+        this.throttle = throttle;
+        this.sessions = sessions;
     }
 
     @GetMapping
@@ -53,19 +58,23 @@ public class AccountController {
     }
 
     @PostMapping("/password")
-    public void password(@RequestBody PasswordChange p) {
-        accounts.changePassword(CurrentUser.get().accountId(), p.current(), p.password());
+    public void password(@RequestBody PasswordChange p, HttpServletRequest request) {
+        UUID id = CurrentUser.get().accountId();
+        accounts.changePassword(id, p.current(), p.password());
+        sessions.end(id, request.getSession().getId());
     }
 
     @PostMapping("/email")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void email(@RequestBody EmailChange e) {
+        throttle.checkMail(CurrentUser.get().accountId());
         accounts.changeEmail(CurrentUser.get().accountId(), e.email(), e.password());
     }
 
     @PostMapping("/export")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void export() {
+        throttle.checkMail(CurrentUser.get().accountId());
         accounts.export(CurrentUser.get().accountId());
     }
 

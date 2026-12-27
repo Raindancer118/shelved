@@ -47,9 +47,11 @@ public class AuthController {
     private final AccountService accounts;
     private final LoginThrottle throttle;
     private final ShelvedProperties props;
+    private final Sessions sessions;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
-    public AuthController(AccountService accounts, LoginThrottle throttle, ShelvedProperties props) {
+    public AuthController(AccountService accounts, LoginThrottle throttle, ShelvedProperties props, Sessions sessions) {
+        this.sessions = sessions;
         this.accounts = accounts;
         this.throttle = throttle;
         this.props = props;
@@ -95,6 +97,6 @@ public class AuthController {
 
     @PostMapping("/reset")
     public void reset(@RequestBody Reset r) {
-        accounts.reset(r.token(), r.password());
+        sessions.end(accounts.reset(r.token(), r.password()), null);
     }
 }

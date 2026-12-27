@@ -10,11 +10,12 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Brute-force brake in memory: 5 wrong passwords per address or 20 per IP within 15 minutes lock that key,
- * and an IP may trigger a limited number of mails (registration, reset) per hour. One instance, so memory is enough.
+ * and an IP or a member may trigger a limited number of mails per hour. One instance, so memory is enough.
  */
 @Component
 public class LoginThrottle {
@@ -63,10 +64,19 @@ public class LoginThrottle {
     }
 
     public void checkMail(String ip) {
-        if (count(mails, ip, Duration.ofHours(1)) >= mailsPerHour) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Zu viele Anfragen, bitte später noch einmal");
+        checkMail("i:" + ip, mailsPerHour);
+    }
+
+    /** Invitations, address changes, data exports. Three times the budget of a stranger, so a whole team can be invited. */
+    public void checkMail(UUID accountId) {
+        checkMail("a:" + accountId, 3 * mailsPerHour);
+    }
+
+    private void checkMail(String key, int limit) {
+        if (count(mails, key, Duration.ofHours(1)) >= limit) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Zu viele Mails in der letzten Stunde, bitte später noch einmal");
         }
-        add(mails, ip);
+        add(mails, key);
     }
 
     private int count(Map<String, Deque<Instant>> map, String key, Duration window) {

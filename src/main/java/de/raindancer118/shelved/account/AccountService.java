@@ -25,6 +25,7 @@ public class AccountService {
     static final Duration VERIFY_VALID = Duration.ofDays(2);
     static final Duration RESET_VALID = Duration.ofHours(1);
     static final int MIN_PASSWORD = 10;
+    static final int BCRYPT_BYTES = 72;
 
     private final AccountRepository accounts;
     private final AccountTokenRepository tokens;
@@ -66,6 +67,7 @@ public class AccountService {
         String mail = LibraryService.normalize(email);
         checkPassword(password);
         String displayName = cleanDisplayName(name);
+        String hash = encoder.encode(password); // before the lookup, so a taken address doesn't answer faster
         if (accounts.findByEmail(mail).isPresent()) {
             mailer.send(Mailer.Mail.of(mail, "Für diese Adresse gibt es bereits ein Konto", Letter.titled("Für diese Adresse gibt es schon ein Konto")
                     .preheader("Jemand wollte mit deiner Adresse ein neues Konto anlegen.")
@@ -75,7 +77,7 @@ public class AccountService {
                     .note("Warst du das nicht, kannst du diese Mail ignorieren.")));
             return;
         }
-        Account a = accounts.save(Account.withPassword(mail, displayName, encoder.encode(password)));
+        Account a = accounts.save(Account.withPassword(mail, displayName, hash));
         if (inviteToken != null && !inviteToken.isBlank()) {
             var info = libraries.invitation(inviteToken);
             if (!info.email().equalsIgnoreCase(mail)) {
@@ -148,13 +150,14 @@ public class AccountService {
     }
 
     @Transactional
-    public void reset(String token, String password) {
+    public UUID reset(String token, String password) {
         checkPassword(password);
         AccountToken t = usable(token, AccountToken.Kind.RESET);
         Account a = accounts.findById(t.getAccountId()).orElseThrow();
         a.setPasswordHash(encoder.encode(password));
         a.verified(); // the reset link reached the mailbox
         t.use();
+        return a.getId();
     }
 
     @Transactional
@@ -253,8 +256,11 @@ public class AccountService {
     }
 
     static void checkPassword(String password) {
-        if (password == null || password.length() < MIN_PASSWORD || password.length() > 200) {
+        if (password == null || password.length() < MIN_PASSWORD) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das Passwort braucht mindestens " + MIN_PASSWORD + " Zeichen");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Das Passwort ist zu lang (höchstens " + BCRYPT_BYTES + " Zeichen, Umlaute zählen doppelt)");
         }
     }
 

@@ -1,5 +1,6 @@
 package de.raindancer118.shelved.library;
 
+import de.raindancer118.shelved.account.LoginThrottle;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,9 +32,11 @@ public class LibraryAdminController {
     }
 
     private final LibraryService libraries;
+    private final LoginThrottle throttle;
 
-    public LibraryAdminController(LibraryService libraries) {
+    public LibraryAdminController(LibraryService libraries, LoginThrottle throttle) {
         this.libraries = libraries;
+        this.throttle = throttle;
     }
 
     @GetMapping("/api/libraries")
@@ -87,7 +90,10 @@ public class LibraryAdminController {
     @PostMapping("/api/library/invitations")
     @ResponseStatus(HttpStatus.CREATED)
     public void invite(@RequestBody Invite i) {
-        libraries.invite(CurrentUser.get(), i.email(), i.role() == null ? Membership.Role.STAFF : i.role());
+        CurrentUser user = CurrentUser.get();
+        user.requireManager();
+        throttle.checkMail(user.accountId());
+        libraries.invite(user, i.email(), i.role() == null ? Membership.Role.STAFF : i.role());
     }
 
     @DeleteMapping("/api/library/invitations/{id}")
