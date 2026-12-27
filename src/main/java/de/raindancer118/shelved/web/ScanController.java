@@ -1,5 +1,6 @@
 package de.raindancer118.shelved.web;
 
+import de.raindancer118.shelved.library.CurrentUser;
 import de.raindancer118.shelved.scan.Scan;
 import de.raindancer118.shelved.scan.ScanItem;
 import de.raindancer118.shelved.scan.ScanService;
@@ -43,7 +44,7 @@ public class ScanController {
                            @RequestParam(defaultValue = "SHELF") Scan.Mode mode,
                            @RequestParam(required = false) UUID shelfId,
                            @RequestParam(required = false) Integer board) throws IOException {
-        Scan s = scans.submit(Owner.of(auth), mode, image.getBytes(), shelfId, board);
+        Scan s = scans.submit(CurrentUser.get().accountId(), Owner.of(auth), mode, image.getBytes(), shelfId, board);
         return view(s);
     }
 

@@ -62,7 +62,7 @@ public class ScanService {
         this.executor = executor;
     }
 
-    public Scan submit(String owner, Scan.Mode mode, byte[] image, UUID shelfId, Integer board) {
+    public Scan submit(UUID accountId, String owner, Scan.Mode mode, byte[] image, UUID shelfId, Integer board) {
         if (!ai.available()) {
             throw new LibraryAi.AiException("Bilderkennung ist nicht eingerichtet (kein API-Key)");
         }
@@ -73,7 +73,7 @@ public class ScanService {
             }
         }
         BufferedImage img = decode(image);
-        limiter.acquire(owner);
+        limiter.scan(accountId);
         Scan scan = tx.execute(s -> scans.save(new Scan(owner, mode, shelfId, shelfId == null ? null : board)));
         executor.execute(() -> process(scan.getId(), owner, mode, img));
         return scan;

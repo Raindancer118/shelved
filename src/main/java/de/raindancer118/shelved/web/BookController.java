@@ -7,9 +7,11 @@ import de.raindancer118.shelved.book.CoverStore;
 import de.raindancer118.shelved.book.Isbn;
 import de.raindancer118.shelved.book.Names;
 import de.raindancer118.shelved.book.NotFoundException;
+import de.raindancer118.shelved.library.CurrentUser;
 import de.raindancer118.shelved.metadata.BookMetadata;
 import de.raindancer118.shelved.metadata.MetadataService;
 import de.raindancer118.shelved.placement.PlacementService;
+import de.raindancer118.shelved.scan.RateLimiter;
 import de.raindancer118.shelved.shelf.ShelfRepository;
 import jakarta.validation.Valid;
 import org.springframework.core.io.FileSystemResource;
@@ -52,9 +54,11 @@ public class BookController {
     private final CoverStore covers;
     private final ShelfRepository shelves;
     private final de.raindancer118.shelved.metadata.RatingService ratings;
+    private final RateLimiter limiter;
 
     public BookController(BookService books, MetadataService metadata, CoverStore covers, ShelfRepository shelves,
-                          de.raindancer118.shelved.metadata.RatingService ratings) {
+                          de.raindancer118.shelved.metadata.RatingService ratings, RateLimiter limiter) {
+        this.limiter = limiter;
         this.ratings = ratings;
         this.books = books;
         this.metadata = metadata;
@@ -183,7 +187,10 @@ public class BookController {
     public Views.BookDetail uploadPhoto(Authentication auth, @PathVariable UUID id, @PathVariable String side,
                                         @RequestParam("image") MultipartFile image) throws IOException {
         String owner = Owner.of(auth);
-        return Views.detail(books.replacePhoto(owner, id, side(side), image.getBytes(), imageExt(image)), shelfNumbers(owner));
+        String ext = imageExt(image);
+        books.get(owner, id);
+        limiter.face(CurrentUser.get().accountId());
+        return Views.detail(books.replacePhoto(owner, id, side(side), image.getBytes(), ext), shelfNumbers(owner));
     }
 
     @DeleteMapping("/books/{id}/{side:back|spine|edge-photo}")
