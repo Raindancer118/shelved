@@ -29,7 +29,8 @@ spring:
       max-file-size: 25MB
       max-request-size: 25MB
 server:
-  forward-headers-strategy: framework
+  # native, not framework: Spring's own filter believes the first X-Forwarded-For entry, which the visitor writes
+  forward-headers-strategy: native
   servlet:
     session:
       cookie:

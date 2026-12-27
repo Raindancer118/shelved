@@ -15,7 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Production mode: nothing without a login, and each user only sees their own books. */
-@SpringBootTest(properties = {
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "shelved.auth-mode=oidc",
         "shelved.data-dir=target/test-data",
         "spring.security.oauth2.client.registration.authentik.client-id=test",
@@ -35,6 +35,8 @@ class OidcSecurityTest {
 
     @Autowired
     MockMvc mvc;
+    @org.springframework.boot.test.web.server.LocalServerPort
+    int port;
     @Autowired
     org.springframework.jdbc.core.JdbcTemplate jdbc;
 
@@ -73,5 +75,15 @@ class OidcSecurityTest {
                 .andExpect(jsonPath("$").isEmpty());
         mvc.perform(get("/api/me").with(oidcLogin().idToken(t -> t.subject("bob").claim("given_name", "Bob"))))
                 .andExpect(jsonPath("$.name").value("Bob"));
+    }
+
+    /** Behind NPMplus the portal must send people back to https. */
+    @Test
+    void thePortalSendsPeopleBackToHttps() throws Exception {
+        var res = java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest.newBuilder(
+                        java.net.URI.create("http://127.0.0.1:" + port + "/oauth2/authorization/authentik"))
+                .header("X-Forwarded-For", "203.0.113.7").header("X-Forwarded-Proto", "https").build(), java.net.http.HttpResponse.BodyHandlers.discarding());
+        org.assertj.core.api.Assertions.assertThat(java.net.URLDecoder.decode(res.headers().firstValue("Location").orElseThrow(), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("redirect_uri=https://127.0.0.1/login/oauth2/code/authentik");
     }
 }
